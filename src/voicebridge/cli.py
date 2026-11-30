@@ -12,12 +12,20 @@ import signal
 import socket
 import struct
 import sys
+import time
+from collections.abc import Awaitable, Callable
 from dataclasses import asdict
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
 from voicebridge import __version__
+from voicebridge.capture import (
+    CaptureUnavailable,
+    iter_device_pcm,
+    list_input_devices,
+    resolve_input_device,
+)
 from voicebridge.config import BridgeConfig, ConfigError, load_config
 from voicebridge.logging_utils import configure_logging
 from voicebridge.protocol import encode_audio_frame
@@ -43,7 +51,8 @@ def _parser() -> argparse.ArgumentParser:
         )
 
     serve = sub.add_parser(
-        "serve", help="start HTTP, WebSocket, TCP, serial, and discovery services"
+        "serve",
+        help="start HTTP, WebSocket, TCP, serial, Bluetooth SPP, and discovery services",
     )
     config_argument(serve)
 
@@ -70,6 +79,35 @@ def _parser() -> argparse.ArgumentParser:
     )
     config_argument(config)
     config.add_argument("--json", action="store_true", help="emit JSON instead of TOML-like text")
+
+    capture = sub.add_parser(
+        "capture",
+        help="stream a host audio input device, including a Bluetooth microphone, to the bridge",
+    )
+    capture.add_argument(
+        "--target",
+        default="ws://127.0.0.1:18766/v1/audio",
+        help="ws:// URL or tcp://host:port",
+    )
+    capture.add_argument("--token", default=os.environ.get("VOICEBRIDGE_TOKEN", ""))
+    capture.add_argument(
+        "--device",
+        default="",
+        help="input device name or unique substring; omit to use the system default device",
+    )
+    capture.add_argument(
+        "--list-devices", action="store_true", help="list available host input devices and exit"
+    )
+    capture.add_argument(
+        "--seconds",
+        type=float,
+        default=0.0,
+        help="stop after this many seconds; omit to stream until interrupted",
+    )
+    capture.add_argument("--sample-rate", type=int, default=16_000)
+    capture.add_argument("--channels", type=int, default=1)
+    capture.add_argument("--blocksize", type=int, default=640)
+    capture.add_argument("--timeout", type=float, default=15.0)
 
     providers = sub.add_parser("providers", help="list built-in and installed ASR providers")
     providers.add_argument("--json", action="store_true")
@@ -166,12 +204,28 @@ def _run_doctor(args: argparse.Namespace, *, as_json: bool) -> int:
         "installed" if importlib.util.find_spec("websockets") else "install websockets>=13.1",
     )
 
-    if config.transports.serial.enabled:
+    if config.transports.serial.enabled or config.transports.bluetooth.enabled:
         installed = importlib.util.find_spec("serial") is not None
         add(
             "pyserial",
             "pass" if installed else "fail",
             "installed" if installed else "install the serial extra",
+        )
+    if config.transports.bluetooth.enabled:
+        settings = config.transports.bluetooth
+        port = settings.port.strip()
+        selected = bool(
+            (port and port.lower() != "auto")
+            or settings.device_name.strip()
+            or settings.device_address.strip()
+        )
+        add(
+            "bluetooth selection",
+            "pass" if selected else "warn",
+            "explicit port or device filter configured"
+            if selected
+            else "port is auto; pair the device first or set a device filter",
+            severity="warning" if not selected else "error",
         )
     if config.asr.provider == "aliyun":
         installed = importlib.util.find_spec("dashscope") is not None
@@ -390,6 +444,201 @@ async def _simulate_tcp(
     return events
 
 
+async def _capture_common(
+    send_json: Callable[[dict[str, Any]], Awaitable[None]],
+    send_audio: Callable[[bytes, int], Awaitable[None]],
+    receive_until: Callable[[set[str]], Awaitable[list[dict[str, Any]]]],
+    *,
+    token: str,
+    device_index: int | None,
+    sample_rate: int,
+    channels: int,
+    blocksize: int,
+    seconds: float,
+    timeout: float,
+    module: Any | None,
+) -> list[dict[str, Any]]:
+    events: list[dict[str, Any]] = []
+    await send_json({"type": "hello", "token": token})
+    events.extend(await receive_until({"hello_ack", "error"}))
+    if events[-1].get("type") == "error":
+        return events
+    await send_json(
+        {
+            "type": "start",
+            "sampleRate": sample_rate,
+            "channels": channels,
+            "bitsPerSample": 16,
+            "encoding": "pcm_s16le",
+            "language": "zh-CN",
+        }
+    )
+    events.extend(await receive_until({"listening", "error"}))
+    if events[-1].get("type") == "error":
+        return events
+
+    started = time.monotonic()
+    sequence = 0
+    async for chunk in iter_device_pcm(
+        device_index=device_index,
+        sample_rate=sample_rate,
+        channels=channels,
+        blocksize=blocksize,
+        module=module,
+    ):
+        await send_audio(chunk, sequence)
+        sequence += 1
+        if seconds and time.monotonic() - started >= seconds:
+            break
+    await send_json({"type": "stop"})
+    events.extend(await receive_until({"session_end", "error"}))
+    return events
+
+
+async def _capture_ws(
+    target: str,
+    *,
+    token: str,
+    device_index: int | None,
+    sample_rate: int,
+    channels: int,
+    blocksize: int,
+    seconds: float,
+    timeout: float,
+    module: Any | None,
+) -> list[dict[str, Any]]:
+    from websockets.asyncio.client import connect
+
+    async with connect(target, max_size=1024 * 1024) as ws:
+
+        async def send_json(message: dict[str, Any]) -> None:
+            await ws.send(json.dumps(message, ensure_ascii=False))
+
+        async def send_audio(chunk: bytes, sequence: int) -> None:
+            await ws.send(encode_audio_frame(chunk, sequence=sequence))
+
+        async def receive_until(done: set[str]) -> list[dict[str, Any]]:
+            events: list[dict[str, Any]] = []
+            while True:
+                raw = await asyncio.wait_for(ws.recv(), timeout=timeout)
+                if isinstance(raw, bytes):
+                    continue
+                message = json.loads(raw)
+                if isinstance(message, dict):
+                    events.append(message)
+                    if message.get("type") in done:
+                        return events
+
+        return await _capture_common(
+            send_json,
+            send_audio,
+            receive_until,
+            token=token,
+            device_index=device_index,
+            sample_rate=sample_rate,
+            channels=channels,
+            blocksize=blocksize,
+            seconds=seconds,
+            timeout=timeout,
+            module=module,
+        )
+
+
+async def _capture_tcp(
+    target: str,
+    *,
+    token: str,
+    device_index: int | None,
+    sample_rate: int,
+    channels: int,
+    blocksize: int,
+    seconds: float,
+    timeout: float,
+    module: Any | None,
+) -> list[dict[str, Any]]:
+    parsed = urlsplit(target)
+    host = parsed.hostname or "127.0.0.1"
+    port = parsed.port or 18_767
+    reader, writer = await asyncio.open_connection(host, port)
+
+    async def send_json(message: dict[str, Any]) -> None:
+        writer.write(
+            (json.dumps(message, ensure_ascii=False, separators=(",", ":")) + "\n").encode("utf-8")
+        )
+        await writer.drain()
+
+    async def send_audio(chunk: bytes, sequence: int) -> None:
+        writer.write(encode_audio_frame(chunk, sequence=sequence))
+        await writer.drain()
+
+    async def receive_until(done: set[str]) -> list[dict[str, Any]]:
+        events: list[dict[str, Any]] = []
+        while True:
+            raw = await asyncio.wait_for(reader.readline(), timeout=timeout)
+            if not raw:
+                raise RuntimeError("TCP connection closed")
+            message = json.loads(raw)
+            if isinstance(message, dict):
+                events.append(message)
+                if message.get("type") in done:
+                    return events
+
+    try:
+        return await _capture_common(
+            send_json,
+            send_audio,
+            receive_until,
+            token=token,
+            device_index=device_index,
+            sample_rate=sample_rate,
+            channels=channels,
+            blocksize=blocksize,
+            seconds=seconds,
+            timeout=timeout,
+            module=module,
+        )
+    finally:
+        writer.close()
+        await writer.wait_closed()
+
+
+def _run_capture(args: argparse.Namespace) -> int:
+    if args.list_devices:
+        for device in list_input_devices():
+            print(
+                f"{device.index}: {device.name} "
+                f"(inputs={device.max_input_channels}, rate={device.default_sample_rate:.0f})"
+            )
+        return 0
+    if args.seconds < 0:
+        raise ConfigError("--seconds cannot be negative")
+    if args.sample_rate <= 0 or args.channels <= 0 or args.blocksize <= 0:
+        raise ConfigError("--sample-rate, --channels, and --blocksize must be positive")
+    device = resolve_input_device(args.device)
+    module = None
+    kwargs = {
+        "token": args.token,
+        "device_index": device.index if device else None,
+        "sample_rate": args.sample_rate,
+        "channels": args.channels,
+        "blocksize": args.blocksize,
+        "seconds": args.seconds,
+        "timeout": args.timeout,
+        "module": module,
+    }
+    try:
+        if args.target.startswith(("ws://", "wss://")):
+            events = asyncio.run(_capture_ws(args.target, **kwargs))
+        elif args.target.startswith("tcp://"):
+            events = asyncio.run(_capture_tcp(args.target, **kwargs))
+        else:
+            raise ConfigError("--target must start with ws://, wss://, or tcp://")
+    except KeyboardInterrupt:
+        return 130
+    print(json.dumps(events, ensure_ascii=False, indent=2))
+    return 0 if not any(event.get("type") == "error" for event in events) else 1
+
+
 def _run_simulate(args: argparse.Namespace) -> int:
     if args.seconds <= 0:
         raise ConfigError("--seconds must be greater than zero")
@@ -456,11 +705,13 @@ def main(argv: list[str] | None = None) -> int:
             return _run_doctor(args, as_json=args.json)
         if args.command == "simulate":
             return _run_simulate(args)
+        if args.command == "capture":
+            return _run_capture(args)
         if args.command == "config":
             return _run_config(args)
         if args.command == "providers":
             return _run_providers(args)
-    except (ConfigError, OSError, RuntimeError) as exc:
+    except (ConfigError, CaptureUnavailable, OSError, RuntimeError) as exc:
         print(f"voicebridge: {exc}", file=sys.stderr)
         return 2
     return 2

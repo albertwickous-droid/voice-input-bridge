@@ -11,6 +11,7 @@ The following packages are installed separately by the user or package manager. 
 | `websockets` | WebSocket transport | BSD-3-Clause | <https://github.com/python-websockets/websockets> |
 | `tomli` | TOML parsing on Python 3.10 | MIT | <https://github.com/hukkin/tomli> |
 | `pyserial` | Optional USB serial transport | BSD-3-Clause | <https://github.com/pyserial/pyserial> |
+| sounddevice | Optional host audio capture, including Bluetooth microphones | MIT | <https://github.com/spatialaudio/python-sounddevice> |
 | `dashscope` | Optional Alibaba Cloud Paraformer adapter | Apache-2.0 | <https://pypi.org/project/dashscope/> |
 | `pyobjc-framework-Quartz` | Optional macOS text injection | MIT | <https://github.com/ronaldoussoren/pyobjc> |
 

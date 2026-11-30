@@ -4,6 +4,7 @@ import socket
 
 from voicebridge.config import (
     ASRConfig,
+    BluetoothTransportConfig,
     BridgeConfig,
     DiscoveryTransportConfig,
     InputConfig,
@@ -43,6 +44,9 @@ def make_config(
     websocket: bool = True,
     tcp: bool = True,
     serial: bool = False,
+    bluetooth: bool = False,
+    bluetooth_port: str = "auto",
+    bluetooth_name: str = "",
     discovery: bool = False,
     provider: str = "mock",
     options: dict[str, object] | None = None,
@@ -78,6 +82,11 @@ def make_config(
             websocket=WebSocketTransportConfig(enabled=websocket, path="/v1/audio"),
             tcp=TcpTransportConfig(enabled=tcp),
             serial=SerialTransportConfig(enabled=serial),
+            bluetooth=BluetoothTransportConfig(
+                enabled=bluetooth,
+                port=bluetooth_port,
+                device_name=bluetooth_name,
+            ),
             discovery=DiscoveryTransportConfig(enabled=discovery),
         ),
         asr=ASRConfig(

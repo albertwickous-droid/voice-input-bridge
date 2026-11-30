@@ -8,6 +8,7 @@ from voicebridge.config import BridgeConfig
 from voicebridge.http_server import HttpStatusServer
 from voicebridge.service import VoiceBridgeService
 from voicebridge.transports import (
+    BluetoothTransport,
     DiscoveryTransport,
     SerialTransport,
     TcpTransport,
@@ -28,6 +29,7 @@ class BridgeRuntime:
         self.websocket = WebSocketTransport(config, self.service)
         self.tcp = TcpTransport(config, self.service)
         self.serial = SerialTransport(config, self.service)
+        self.bluetooth = BluetoothTransport(config, self.service)
         self.discovery = DiscoveryTransport(config, self.service)
         self._started = False
 
@@ -37,11 +39,13 @@ class BridgeRuntime:
         await self.websocket.start()
         await self.tcp.start()
         await self.serial.start()
+        await self.bluetooth.start()
         await self.discovery.start()
         self._started = True
 
     async def close(self) -> None:
         await self.discovery.close()
+        await self.bluetooth.close()
         await self.serial.close()
         await self.tcp.close()
         await self.websocket.close()
@@ -55,6 +59,7 @@ class BridgeRuntime:
             "websocket": self.websocket.status(),
             "tcp": self.tcp.status(),
             "serial": self.serial.status(),
+            "bluetooth": self.bluetooth.status(),
             "discovery": self.discovery.status(),
         }
 
@@ -64,6 +69,7 @@ class BridgeRuntime:
             transports["websocket"]["state"],
             transports["tcp"]["state"],
             transports["serial"]["state"],
+            transports["bluetooth"]["state"],
         }
         data_ready = bool(data_states & {"listening", "connected"})
         errors = {
@@ -121,6 +127,14 @@ class BridgeRuntime:
                 "path": self.config.transports.websocket.path,
             },
             "tcp": {"port": self.config.server.tcp_port},
+            "bluetooth": {
+                "enabled": self.config.transports.bluetooth.enabled,
+                "profile": "SPP/RFCOMM",
+                "deviceFilterConfigured": bool(
+                    self.config.transports.bluetooth.device_name.strip()
+                    or self.config.transports.bluetooth.device_address.strip()
+                ),
+            },
             "discovery": {
                 "port": self.config.server.discovery_port,
                 "request": "VOICEBRIDGE_DISCOVER_V1",

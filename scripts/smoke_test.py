@@ -47,6 +47,9 @@ enabled = true
 [transports.serial]
 enabled = false
 
+[transports.bluetooth]
+enabled = false
+
 [transports.discovery]
 enabled = false
 

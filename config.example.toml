@@ -28,6 +28,16 @@ enabled = false
 port = "auto"
 baudrate = 115200
 
+[transports.bluetooth]
+enabled = false
+# Bluetooth Classic SPP/RFCOMM. "auto" scans for a paired serial port whose
+# description contains Bluetooth, RFCOMM, SPP, or the device_name filter.
+port = "auto"
+baudrate = 115200
+# Optional filters used only when port is "auto".
+device_name = ""
+device_address = ""
+
 [transports.discovery]
 enabled = false
 

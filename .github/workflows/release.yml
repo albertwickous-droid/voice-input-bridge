@@ -26,6 +26,10 @@ jobs:
           path: dist/*
 
   publish:
+    # GitHub Release is the default channel. PyPI publishing requires an
+    # explicit repository variable so a GitHub-only release cannot publish
+    # a package by accident.
+    if: vars.PUBLISH_TO_PYPI == 'true'
     needs: build
     runs-on: ubuntu-latest
     environment: pypi

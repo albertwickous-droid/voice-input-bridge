@@ -116,14 +116,14 @@ This table separates "the protocol or vendor can do it" from "this project alrea
 | --- | --- | --- | --- | --- |
 | Wired | USB CDC serial; TCP/WebSocket over wired Ethernet | Serial built in; TCP/WebSocket can run over wired IP | 1 (preferred) | Best latency and stability for a fixed setup near the PC. USB serial requires the device to send `AUD1` PCM frames; it is not USB microphone/UAC capture. |
 | Wireless | 2.4 GHz Wi-Fi with WebSocket/TCP; browser Web Audio | Built in | 2 | Flexible and cable-free for ESP32/M5StickS3, phones, and browsers. Requires Wi-Fi, IP, token, firewall configuration, and TLS/VPN across network segments. |
-| Bluetooth / BLE | Bluetooth microphones, headsets, BLE audio devices | **Not built in** | 3 (not recommended yet) | The bridge does not read the OS Bluetooth microphone. A device or separate capture client must convert audio to PCM first. BLE bandwidth, codec, and permission limits make it a poor first choice for real-time PCM. |
+| Bluetooth | Bluetooth Classic SPP/RFCOMM; host Bluetooth microphone / headset | SPP/RFCOMM transport built in; host audio captured by `voicebridge capture` | 3 (optional) | Useful for paired modules without Wi-Fi or for a Bluetooth microphone connected to the host. Direct BLE Audio / LE Audio is still unsupported. |
 
-**Bottom line:** choose wired USB serial when the board is next to the PC; use Wi-Fi when mobility or distance matters; treat Bluetooth as a future custom-capture extension rather than an out-of-the-box path.
+**Bottom line:** choose wired USB serial when the board is next to the PC; use Wi-Fi when mobility or distance matters. Bluetooth now has two working paths: SPP/RFCOMM serial transport for paired modules and `voicebridge capture` for a host-connected Bluetooth microphone. Direct BLE Audio remains unsupported. See [Bluetooth input](docs/bluetooth.md).
 
 | Category | Option | Best fit | Current status / configuration | Caveat | Reference |
 | --- | --- | --- | --- | --- | --- |
 | Wireless | Wi-Fi / LAN device | ESP32, M5Stick, phone, or another local client | Built in through WebSocket or TCP | The bridge must listen on a reachable address; configure a token, firewall, and encryption boundary | [ESP32 example](examples/esp32/arduino_ws_mic), [troubleshooting](docs/troubleshooting.md#websocket-fails-from-another-machine) |
-| Bluetooth | Bluetooth / BLE audio | Bluetooth microphone, headset, or BLE device | **Not built in**; the device or a separate capture client must send PCM | The bridge does not read the OS Bluetooth microphone; bandwidth, codec, and permissions are your responsibility | [Troubleshooting](docs/troubleshooting.md#the-microphone-is-not-the-default-device) |
+| Bluetooth | Bluetooth Classic SPP/RFCOMM | Paired Bluetooth serial module | Built in; `[transports.bluetooth] enabled = true` | Device firmware must send `AUD1` PCM frames; pair the device at the OS level first | [Bluetooth input](docs/bluetooth.md) |
 | Wired | USB microphone / UAC | Ordinary USB microphone or sound card | **Not built in**; a system capture client must convert audio to PCM | The USB serial transport is not USB audio/UAC capture | [Troubleshooting](docs/troubleshooting.md#the-microphone-is-not-the-default-device) |
 | Wireless | Browser microphone | In-page recording and local tests | Built-in Web Audio + WebSocket example | Browser permission is required; pages normally need localhost or HTTPS | [Browser example](examples/clients/browser/index.html) |
 | Protocol | WebSocket | Browser, ESP32, LAN devices, cross-platform clients | Built in; `transports.websocket.enabled = true` | Use `wss://` behind a TLS proxy; defaults to loopback | [WebSocket standard](https://websockets.spec.whatwg.org/), [protocol](docs/protocol.md#transports) |
@@ -141,7 +141,7 @@ This table separates "the protocol or vendor can do it" from "this project alrea
 | Network | VPN / Tailscale / WireGuard | Remote devices into a home or office machine | Network-layer encryption | Keep an application token and least-privilege access | [Tailscale](https://tailscale.com/), [WireGuard](https://www.wireguard.com/) |
 | Platform | Linux native text injection | Linux desktop text fields | **Not built in**; use `stdout`, clipboard, or a custom `InputSink` | Do not describe the Linux core path as native injection | [Input backends](docs/architecture.md#input-backends) |
 
-> **Important boundary:** this project is not a system microphone recorder and does not automatically read the OS default microphone or Bluetooth headset. A device, browser, script, or custom capture client must convert audio to PCM and send it over WebSocket, TCP, or serial.
+> **Important boundary:** this project does not automatically read the OS default microphone or Bluetooth headset. `voicebridge capture` can explicitly read a host input device, including a paired Bluetooth microphone; audio still reaches the bridge through WebSocket, TCP, serial, or Bluetooth SPP.
 
 ![Voice Input Bridge data flow](assets/architecture.png)
 
@@ -152,8 +152,8 @@ Figure 3. AI-generated detailed architecture diagram showing capture clients, We
 | Layer | Current capability | Evidence |
 | --- | --- | --- |
 | Runtime | Python 3.10+; Windows and macOS injection; Linux can run the core and stdout/clipboard paths | `pyproject.toml`, `doctor`, CI matrix |
-| Device input | ESP32, M5StickS3, browser Web Audio, Python client | examples in `examples/` |
-| Transport | WebSocket, TCP, optional USB serial, optional UDP discovery | `src/voicebridge/transports/` |
+| Device input | ESP32, M5StickS3, browser Web Audio, Python client, Bluetooth SPP modules, host Bluetooth microphones | `examples/`, `docs/bluetooth.md`, `tests/test_bluetooth.py` |
+| Transport | WebSocket, TCP, optional USB serial, optional Bluetooth SPP/RFCOMM, optional UDP discovery | `src/voicebridge/transports/`, `docs/bluetooth.md` |
 | Audio protocol | PCM S16LE, `AUD1` binary frames, JSON control messages | `docs/protocol.md`, protocol tests |
 | Lifecycle | `hello` → `start` → `listening` → `partial`/`final` → `session_end` | WebSocket/TCP end-to-end tests |
 | Waiting and assertions | Provider final, maximum recording duration, foreground guard, input-failure warning | `service.py`, `input/base.py`, failure tests |
@@ -172,6 +172,8 @@ Figure 3. AI-generated detailed architecture diagram showing capture clients, We
 | Print effective configuration with redaction | `voicebridge config --config config.toml --json` |
 | Connect an ESP32 or M5StickS3 | `examples/esp32/`, `examples/m5stick_s3_ws_dictation/` |
 | Test microphone capture in a browser | `examples/clients/browser/index.html` |
+| Connect a Bluetooth serial module | Configure `[transports.bluetooth]`, then run `voicebridge serve` |
+| Dictate with a host Bluetooth microphone | `voicebridge capture --list-devices`, then `voicebridge capture --device "..."` |
 
 ## Minimum verified path
 
@@ -184,7 +186,7 @@ git clone https://github.com/albertwickous-droid/voice-input-bridge.git
 cd voice-input-bridge
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
-python -m pip install -e ".[dev]"
+python -m pip install -e ".[dev,bluetooth]"
 ```
 
 On macOS or Linux, use:
@@ -334,6 +336,7 @@ These results were collected locally between 2026-11-18 and 2026-11-19. They do 
 - [ASR providers](docs/providers.md)
 - [Troubleshooting](docs/troubleshooting.md)
 - [Lowest-cost hardware and dependencies](docs/hardware-setup.md)
+- [Bluetooth input](docs/bluetooth.md)
 - [Visual asset prompts](docs/image-prompts.md)
 - [Security](SECURITY.md)
 - [Privacy](PRIVACY.md)

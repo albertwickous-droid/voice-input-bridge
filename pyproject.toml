@@ -4,14 +4,22 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "voice-input-bridge"
-version = "0.1.0"
+version = "0.2.0"
 description = "Device-agnostic real-time speech-to-text bridge with cross-platform text injection."
 readme = "README.md"
 requires-python = ">=3.10"
 license = "MIT"
 license-files = ["LICENSE"]
 authors = [{ name = "Voice Input Bridge contributors" }]
-keywords = ["speech-to-text", "dictation", "websocket", "serial", "esp32", "accessibility"]
+keywords = [
+  "speech-to-text",
+  "dictation",
+  "websocket",
+  "serial",
+  "bluetooth",
+  "esp32",
+  "accessibility",
+]
 classifiers = [
   "Development Status :: 3 - Alpha",
   "Environment :: Console",
@@ -33,10 +41,12 @@ dependencies = [
 
 [project.optional-dependencies]
 serial = ["pyserial>=3.5"]
+bluetooth = ["pyserial>=3.5", "sounddevice>=0.4"]
 aliyun = ["dashscope>=2.0.0"]
 macos = ["pyobjc-framework-Quartz>=10.3; sys_platform == 'darwin'"]
 all = [
   "pyserial>=3.5",
+  "sounddevice>=0.4",
   "dashscope>=2.0.0",
   "pyobjc-framework-Quartz>=10.3; sys_platform == 'darwin'",
 ]

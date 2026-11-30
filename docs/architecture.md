@@ -75,6 +75,12 @@ Uses `asyncio.start_server`. Each control line is JSON, and each `AUD1` frame is
 
 The optional serial transport uses pyserial in worker threads, reconnects after device loss, and accepts automatic selection of common USB VID families. A serial reconnect starts a new connection state; the device must repeat `hello` and `start`.
 
+### Bluetooth SPP/RFCOMM
+
+`BluetoothTransport` reuses the serial byte stream and connection state machine, but selects a paired Bluetooth serial port by explicit `port`, `device_name`, or `device_address`. It is a transport for firmware that already emits `AUD1` frames; it is not a system microphone recorder. See [Bluetooth input](bluetooth.md).
+
+For a host-connected Bluetooth microphone, `voicebridge capture` uses `sounddevice` to read the selected OS input device and streams `AUD1` frames into the WebSocket or TCP transport. This keeps capture out of the core service while still providing a built-in client.
+
 ### Discovery
 
 The UDP responder returns port/path/provider metadata. It intentionally contains no token, API key, transcript, or audio. Discovery is not authentication and should remain disabled unless a device actually needs it.

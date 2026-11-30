@@ -10,9 +10,10 @@ The protocol is transport-independent. WebSocket, TCP, and serial use the same c
 | WebSocket | `127.0.0.1:18766/v1/audio` | JSON text frames and binary `AUD1` frames |
 | TCP | `127.0.0.1:18767` | newline JSON and binary `AUD1` frames |
 | USB serial | disabled | same byte stream as TCP |
+| Bluetooth SPP/RFCOMM | disabled | same byte stream as TCP |
 | UDP discovery | disabled, `18768` | request/response datagram |
 
-A WebSocket JSON text message may omit the trailing newline. TCP and serial control messages must be terminated by `\n`. CRLF is accepted.
+A WebSocket JSON text message may omit the trailing newline. TCP, serial, and Bluetooth SPP control messages must be terminated by `\n`. CRLF is accepted. Bluetooth SPP/RFCOMM uses a paired serial port and is not encrypted by the bridge; use a trusted pairing and keep `server.require_token = true`.
 
 ## Authentication
 

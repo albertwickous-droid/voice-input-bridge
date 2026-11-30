@@ -10,6 +10,7 @@ All examples use the same stream contract:
 | Example | Transport | Notes |
 | --- | --- | --- |
 | `clients/python_client.py` | WebSocket or TCP | WAV, stdin, or optional `sounddevice` microphone |
+| `voicebridge capture` | WebSocket or TCP | Host input device, including a paired Bluetooth microphone |
 | `clients/browser/index.html` | WebSocket | Zero-build browser client with Web Audio |
 | `esp32/arduino_ws_mic` | WebSocket | Generic ESP32 I2S microphone and push-to-talk |
 | `m5stick-s3` | WebSocket | M5Unified microphone/button reference |

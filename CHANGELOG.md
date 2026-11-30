@@ -4,7 +4,25 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-01
+
+### Added
+
+- Bluetooth Classic SPP/RFCOMM transport with explicit port, device-name, or device-address selection.
+- `voicebridge capture` command for streaming a host audio input device, including a paired Bluetooth microphone, over WebSocket or TCP.
+- Optional `bluetooth` dependency extra and a dedicated Bluetooth setup guide.
+- Tests for Bluetooth configuration, port selection, a full SPP protocol session, and host microphone capture.
+
 ### Changed
+
+- Updated both READMEs, protocol, architecture, hardware, troubleshooting, and Agent deployment docs to describe the implemented Bluetooth paths.
+- Installation examples now include the `bluetooth` extra when Bluetooth support is needed.
+- Release workflow now publishes to PyPI only when the repository variable `PUBLISH_TO_PYPI` is `true`; GitHub Release remains the default channel.
+
+### Fixed
+
+- Serial-like transports now share one connection implementation, so USB serial and Bluetooth SPP behave consistently.
+
 
 - Standardized the public documentation around Chinese, English, and Agent entry points.
 - Added local README visuals and a project-specific agent deployment guide.

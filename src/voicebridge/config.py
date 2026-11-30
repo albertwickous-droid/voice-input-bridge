@@ -100,6 +100,15 @@ class SerialTransportConfig:
 
 
 @dataclass(frozen=True, slots=True)
+class BluetoothTransportConfig:
+    enabled: bool = False
+    port: str = "auto"
+    baudrate: int = 115_200
+    device_name: str = ""
+    device_address: str = ""
+
+
+@dataclass(frozen=True, slots=True)
 class DiscoveryTransportConfig:
     enabled: bool = False
 
@@ -109,6 +118,7 @@ class TransportConfig:
     websocket: WebSocketTransportConfig = field(default_factory=WebSocketTransportConfig)
     tcp: TcpTransportConfig = field(default_factory=TcpTransportConfig)
     serial: SerialTransportConfig = field(default_factory=SerialTransportConfig)
+    bluetooth: BluetoothTransportConfig = field(default_factory=BluetoothTransportConfig)
     discovery: DiscoveryTransportConfig = field(default_factory=DiscoveryTransportConfig)
 
 
@@ -200,6 +210,7 @@ class BridgeConfig:
                 self.transports.websocket.enabled,
                 self.transports.tcp.enabled,
                 self.transports.serial.enabled,
+                self.transports.bluetooth.enabled,
             )
         ):
             warnings.append("all data transports are disabled")
@@ -240,6 +251,7 @@ def load_config(path: str | Path | None = None) -> BridgeConfig:
     websocket = _mapping(transports.get("websocket"), "transports.websocket")
     tcp = _mapping(transports.get("tcp"), "transports.tcp")
     serial = _mapping(transports.get("serial"), "transports.serial")
+    bluetooth = _mapping(transports.get("bluetooth"), "transports.bluetooth")
     discovery = _mapping(transports.get("discovery"), "transports.discovery")
     asr = _mapping(raw.get("asr"), "asr")
     input_table = _mapping(raw.get("input"), "input")
@@ -281,6 +293,17 @@ def load_config(path: str | Path | None = None) -> BridgeConfig:
                 enabled=_bool(serial.get("enabled"), "transports.serial.enabled", False),
                 port=_str(serial.get("port"), "transports.serial.port", "auto"),
                 baudrate=_int(serial.get("baudrate"), "transports.serial.baudrate", 115_200),
+            ),
+            bluetooth=BluetoothTransportConfig(
+                enabled=_bool(bluetooth.get("enabled"), "transports.bluetooth.enabled", False),
+                port=_str(bluetooth.get("port"), "transports.bluetooth.port", "auto"),
+                baudrate=_int(bluetooth.get("baudrate"), "transports.bluetooth.baudrate", 115_200),
+                device_name=_str(
+                    bluetooth.get("device_name"), "transports.bluetooth.device_name", ""
+                ),
+                device_address=_str(
+                    bluetooth.get("device_address"), "transports.bluetooth.device_address", ""
+                ),
             ),
             discovery=DiscoveryTransportConfig(
                 enabled=_bool(discovery.get("enabled"), "transports.discovery.enabled", False)

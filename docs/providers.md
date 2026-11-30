@@ -179,12 +179,13 @@ The plugin must document whether partial text is cumulative, whether finals are 
 
 ## Adoption and risk snapshot
 
-Collected on **2026-11-18** from PyPI metadata, pypistats, GitHub API, and OSV. Download counts are package downloads, not unique users. Star counts are not quality proof.
+Collected on **2026-11-18** from PyPI metadata, pypistats, GitHub API, and OSV; the `sounddevice` row was collected on **2026-12-01**. Download counts are package downloads, not unique users. Star counts are not quality proof.
 
 | Package/project | Latest release checked | GitHub stars | PyPI downloads, last 30 days | License | Notes |
 | --- | ---: | ---: | ---: | --- | --- |
 | `websockets` | 17.4 (2026-10-30) | 5,746 | 539,059,644 | BSD-3-Clause | Active; the project pins `<16` for Python 3.10/API compatibility |
 | `pyserial` | 3.5 (2020-11-23) | 3,602 | 16,995,859 | BSD-style | Stable but low release cadence; isolated optional dependency |
+| `sounddevice` | 0.5.6 (2026-08-17) | 1,288 | 15,040,649 | MIT | Optional host audio capture, including Bluetooth microphones |
 | `dashscope` | 2.1.0 (2026-11-13) | 81 (official SDK repo) | 1,964,161 | Apache-2.0 | Vendor-owned; small star count is not the primary adoption signal |
 | `deepgram-sdk` | 7.19.0 (2026-11-13) | 479 | 3,991,031 | MIT | Active vendor SDK; not required by this adapter |
 | `faster-whisper` | 1.2.1 (2025-10-31) | 26,845 | 19,829,714 | MIT | Active local inference ecosystem; memory/CPU heavy |
@@ -192,7 +193,7 @@ Collected on **2026-11-18** from PyPI metadata, pypistats, GitHub API, and OSV. 
 | `whisper.cpp` | repository active 2026-11-18 | 55,283 | n/a | MIT | Very mature C/C++ local inference project |
 | `vosk` | 0.3.45 (2022-12-14) | 15,273 | n/a | Apache-2.0 | Long-standing but slower release pace and many open issues |
 
-OSV exact-version queries for `websockets@15.0.1`, `pyserial@3.5`, `dashscope@2.1.0`, `deepgram-sdk@7.19.0`, `faster-whisper@1.2.1`, `funasr@1.4.27`, and `vosk@0.3.45` returned no known advisories at the snapshot time. This is not a guarantee; re-run dependency and vulnerability checks before every release.
+OSV exact-version queries for `websockets@15.0.1`, `pyserial@3.5`, `sounddevice@0.5.6`, `dashscope@2.1.0`, `deepgram-sdk@7.19.0`, `faster-whisper@1.2.1`, `funasr@1.4.27`, and `vosk@0.3.45` returned no known advisories at the snapshot time. This is not a guarantee; re-run dependency and vulnerability checks before every release.
 
 ## Selection guidance
 

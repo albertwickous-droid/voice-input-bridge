@@ -116,14 +116,14 @@ Voice Input Bridge（`vib`）是一个与设备、ASR 厂家和文字注入方�
 | --- | --- | --- | --- | --- |
 | 有线 | USB CDC 串口；有线以太网上的 TCP / WebSocket | 串口内置；TCP / WebSocket 可运行在有线 IP 网络上 | 1（最推荐） | 延迟和稳定性最好，适合开发板靠近电脑的固定部署。USB 串口要求设备直接发送 `AUD1` PCM 帧，不是 USB 麦克风/UAC。 |
 | 无线 | 2.4 GHz Wi-Fi + WebSocket / TCP；浏览器 Web Audio | 内置 | 2 | 灵活、布线少，适合 ESP32/M5StickS3 和手机/浏览器客户端；需要配置 Wi-Fi、IP、token、防火墙，跨网段时用 TLS/VPN。 |
-| 蓝牙 / BLE | 蓝牙麦克风、耳机、BLE 音频设备 | **未内置** | 3（暂不推荐） | 本项目不读取系统蓝牙麦克风；必须由设备端或独立采集客户端先转成 PCM。BLE 带宽、编解码和权限限制明显，不适合作为实时 PCM 首选。 |
+| 蓝牙 | Bluetooth Classic SPP/RFCOMM；系统蓝牙麦克风 / 耳机 | SPP/RFCOMM 传输内置；系统音频输入由 `voicebridge capture` 采集 | 3（可选） | 适用于无 Wi-Fi 的配对模块或已连接到电脑的蓝牙麦克风。BLE Audio / LE Audio 仍不支持直接传输。 |
 
-**结论：** 如果设备就在电脑旁，优先选有线 USB 串口；需要移动或远离电脑时再用 Wi-Fi；蓝牙目前只适合作为自定义采集客户端的扩展方向，不是开箱即用路径。
+**结论：** 如果设备就在电脑旁，优先选有线 USB 串口；需要移动或远离电脑时再用 Wi-Fi。蓝牙现在有两条可用路径：配对模块的 SPP/RFCOMM 串口传输，以及电脑侧蓝牙麦克风的 `capture` 采集客户端；BLE Audio 直连仍不支持。详见 [蓝牙接入](docs/bluetooth.md)。
 
 | 类别 | 方案 | 适合场景 | 当前状态 / 配置 | 注意事项 | 参考 |
 | --- | --- | --- | --- | --- | --- |
 | 无线 | Wi-Fi / LAN 设备 | ESP32、M5Stick、手机或同一局域网内客户端 | 内置；通过 WebSocket 或 TCP 连接桥接服务 | 桥接服务需监听可达地址；跨设备时配置 token、防火墙和加密边界 | [ESP32 示例](examples/esp32/arduino_ws_mic)、[排错](docs/troubleshooting.md#websocket-fails-from-another-machine) |
-| 蓝牙 | 蓝牙 / BLE 音频 | 蓝牙麦克风、耳机或 BLE 设备 | **未内置**；需设备端或独立客户端先采集并发送 PCM | 本项目不直接读取系统蓝牙麦克风；BLE 带宽、编解码和权限需自行处理 | [排错](docs/troubleshooting.md#the-microphone-is-not-the-default-device) |
+| 蓝牙 | Bluetooth Classic SPP/RFCOMM | 已配对的蓝牙串口模块 | 内置；`[transports.bluetooth] enabled = true` | 设备端须直接发送 `AUD1` PCM 帧；需先在系统配对设备 | [蓝牙接入](docs/bluetooth.md) |
 | 有线 | USB 麦克风 / UAC | 普通 USB 麦克风或声卡 | **未内置**；需系统录音客户端转成 PCM 后发送 | USB 串口 transport 不是 USB 音频/UAC 采集 | [排错](docs/troubleshooting.md#the-microphone-is-not-the-default-device) |
 | 无线 | 浏览器麦克风 | 浏览器页面内录音和本地测试 | 内置 Web Audio + WebSocket 示例 | 需要浏览器授权；页面通常要求 localhost 或 HTTPS | [浏览器示例](examples/clients/browser/index.html) |
 | 协议 | WebSocket | 浏览器、ESP32、局域网设备、跨平台客户端 | 内置；`transports.websocket.enabled = true` | 反向代理后可提供 `wss://`；默认只监听 loopback | [WebSocket 标准](https://websockets.spec.whatwg.org/)、[协议文档](docs/protocol.md#transports) |
@@ -141,7 +141,7 @@ Voice Input Bridge（`vib`）是一个与设备、ASR 厂家和文字注入方�
 | 网络边界 | VPN / Tailscale / WireGuard | 远程设备接入家庭或办公机 | 网络层加密 | 仍需应用层 token 和最小权限 | [Tailscale](https://tailscale.com/)、[WireGuard](https://www.wireguard.com/) |
 | 平台 | Linux 原生文字注入 | Linux 桌面输入框 | **未内置**；可用 `stdout`、剪贴板或自定义 `InputSink` | 不要把 Linux 核心运行能力写成原生注入能力 | [输入后端](docs/architecture.md#input-backends) |
 
-> **重要边界：** 本项目不是系统麦克风采集器，也不会自动读取“默认麦克风”或蓝牙耳机。音频必须由设备、浏览器、脚本或你自行实现的采集客户端转换为 PCM，再通过 WebSocket、TCP 或串口送入桥接服务。
+> **重要边界：** 本项目不会自动读取“默认麦克风”或蓝牙耳机。`voicebridge capture` 可以显式采集系统音频输入设备（包括已配对的蓝牙麦克风），设备端也可以直接发送 PCM；音频最终仍通过 WebSocket、TCP、串口或蓝牙 SPP 送入桥接服务。
 
 ![Voice Input Bridge 数据流](assets/architecture.png)
 
@@ -152,8 +152,8 @@ Voice Input Bridge（`vib`）是一个与设备、ASR 厂家和文字注入方�
 | 层次 | 当前能力 | 可核对证据 |
 | --- | --- | --- |
 | 环境 | Python 3.10+；Windows 与 macOS 文字注入；Linux 可运行核心与 stdout/剪贴板路径 | `pyproject.toml`、`doctor`、CI matrix |
-| 设备输入 | ESP32、M5StickS3、浏览器 Web Audio、Python 客户端 | `examples/` 下的示例 |
-| 传输 | WebSocket、TCP、可选 USB 串口、可选 UDP 发现 | `src/voicebridge/transports/` |
+| 设备输入 | ESP32、M5StickS3、浏览器 Web Audio、Python 客户端、蓝牙 SPP 模块、系统蓝牙麦克风 | `examples/`、`docs/bluetooth.md`、`tests/test_bluetooth.py` |
+| 传输 | WebSocket、TCP、可选 USB 串口、可选蓝牙 SPP/RFCOMM、可选 UDP 发现 | `src/voicebridge/transports/`、`docs/bluetooth.md` |
 | 音频协议 | PCM S16LE、`AUD1` 二进制帧、JSON 控制消息 | `docs/protocol.md`、协议测试 |
 | 生命周期 | `hello` → `start` → `listening` → `partial`/`final` → `session_end` | WebSocket/TCP 端到端测试 |
 | 等待和断言 | provider final、最大录音时长、前台窗口保护、输入失败告警 | `service.py`、`input/base.py`、异常测试 |
@@ -172,6 +172,8 @@ Voice Input Bridge（`vib`）是一个与设备、ASR 厂家和文字注入方�
 | 查看脱敏后的有效配置 | `voicebridge config --config config.toml --json` |
 | 接 ESP32 / M5StickS3 | `examples/esp32/`、`examples/m5stick_s3_ws_dictation/` |
 | 在浏览器里测试麦克风 | `examples/clients/browser/index.html` |
+| 接入蓝牙串口模块 | 配置 `[transports.bluetooth]` 后运行 `voicebridge serve` |
+| 用系统蓝牙麦克风听写 | `voicebridge capture --list-devices`，再用 `voicebridge capture --device "..."` |
 
 ## 最短可验证路径
 
@@ -184,7 +186,7 @@ git clone https://github.com/albertwickous-droid/voice-input-bridge.git
 cd voice-input-bridge
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
-python -m pip install -e ".[dev]"
+python -m pip install -e ".[dev,bluetooth]"
 ```
 
 macOS 或 Linux 将激活命令改为：
@@ -334,6 +336,7 @@ Deepgram 使用 `DEEPGRAM_API_KEY`。本地 whisper.cpp、faster-whisper、FunAS
 - [ASR provider](docs/providers.md)
 - [排错](docs/troubleshooting.md)
 - [硬件最低成本与依赖](docs/hardware-setup.md)
+- [蓝牙接入](docs/bluetooth.md)
 - [视觉资源提示词](docs/image-prompts.md)
 - [安全说明](SECURITY.md)
 - [隐私说明](PRIVACY.md)

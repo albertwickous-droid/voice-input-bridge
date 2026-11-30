@@ -131,6 +131,16 @@ Open the page through `http://127.0.0.1:8000` or HTTPS, not `file://`. Browsers 
 - Avoid opening the same port in the Arduino Serial Monitor while the bridge is connected.
 - After a reconnect, send `hello` and `start` again; sessions are not resumed.
 
+## Bluetooth device is not detected
+
+- Pair the device with the operating system before starting the bridge.
+- Run `voicebridge doctor --config config.toml` and confirm `pyserial` is installed.
+- For SPP/RFCOMM, prefer an explicit port such as `COM7` or `/dev/rfcomm0` over `auto`.
+- For a host Bluetooth microphone, run `voicebridge capture --list-devices` and pass a unique `--device` substring.
+- BLE Audio / LE Audio devices are not supported as direct transports. Use Wi-Fi, wired serial, classic SPP, or a separate capture client.
+
+See [Bluetooth input](bluetooth.md) for the full setup.
+
 ## Port already in use
 
 Change all enabled transport ports to distinct free values. HTTP, WebSocket, TCP, and discovery cannot share a port in this service. On Windows:

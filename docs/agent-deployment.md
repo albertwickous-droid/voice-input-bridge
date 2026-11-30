@@ -53,7 +53,7 @@ source .venv/bin/activate
 python -m pip install -e ".[dev]"
 ```
 
-Do not install optional provider extras unless the user requested that provider.
+Do not install optional provider extras unless the user requested that provider. If the user requested Bluetooth SPP/RFCOMM or host Bluetooth microphone capture, install `.[dev,bluetooth]` instead.
 
 ## Configure
 
@@ -65,7 +65,7 @@ voicebridge doctor --config config.demo.toml
 
 The demo uses the deterministic `mock` provider and the `null` input backend. It must not type into the foreground window.
 
-For a real deployment, copy `config.example.toml` to `config.toml` and edit it locally. Keep `config.toml`, API keys, device passwords, tokens, and Wi-Fi credentials out of Git. Prefer environment variables such as `DASHSCOPE_API_KEY` or `DEEPGRAM_API_KEY`.
+For a real deployment, copy `config.example.toml` to `config.toml` and edit it locally. Keep `config.toml`, API keys, device passwords, tokens, and Wi-Fi credentials out of Git. Prefer environment variables such as `DASHSCOPE_API_KEY` or `DEEPGRAM_API_KEY`. For Bluetooth deployments, follow [Bluetooth input](bluetooth.md): enable `[transports.bluetooth]` for paired serial modules, or use `voicebridge capture --device` for a host-connected microphone.
 
 ## Validate
 

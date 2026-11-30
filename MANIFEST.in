@@ -14,6 +14,7 @@ include CODE_OF_CONDUCT.md
 include config.example.toml
 include config.demo.toml
 recursive-include docs *.md
+exclude docs/xiaohongshu-promo.md
 recursive-include assets *
 recursive-include examples *.py *.html *.ino *.md
 recursive-include scripts *.py

@@ -13,9 +13,11 @@ _PREFERRED_VIDS = {0x303A, 0x2341, 0x2E8A, 0x1A86, 0x10C4, 0x239A}
 
 
 class SerialTransport:
-    """Reconnecting USB CDC/ACM transport backed by optional pyserial."""
+    """Reconnecting serial-like transport backed by optional pyserial."""
 
     name = "serial"
+    settings_name = "serial"
+    dependency_extra = "serial"
 
     def __init__(self, config: BridgeConfig, service: VoiceBridgeService) -> None:
         self.config = config
@@ -29,26 +31,34 @@ class SerialTransport:
         self._error: str | None = None
         self._resolved_port: str | None = None
 
+    @property
+    def _settings(self) -> Any:
+        return getattr(self.config.transports, self.settings_name)
+
     async def start(self) -> bool:
-        if not self.config.transports.serial.enabled:
+        if not self._settings.enabled:
             self._state = "disabled"
             return True
-        try:
-            import serial
-            from serial.tools import list_ports
-        except ImportError:
-            self._state = "error"
-            self._error = "install the serial extra: pip install 'voice-input-bridge[serial]'"
-            return False
-        self._serial_module = serial
-        self._list_ports = list_ports
+        if self._serial_module is None:
+            try:
+                import serial
+                from serial.tools import list_ports
+            except ImportError:
+                self._state = "error"
+                self._error = (
+                    f"install the {self.dependency_extra} extra: "
+                    f"pip install 'voice-input-bridge[{self.dependency_extra}]'"
+                )
+                return False
+            self._serial_module = serial
+            self._list_ports = list_ports
         self._closing = False
         self._state = "waiting"
-        self._task = asyncio.create_task(self._connection_loop(), name="voicebridge-serial")
+        self._task = asyncio.create_task(self._connection_loop(), name=f"voicebridge-{self.name}")
         return True
 
     def _resolve_port(self) -> str:
-        configured = self.config.transports.serial.port.strip()
+        configured = self._settings.port.strip()
         if configured.lower() != "auto":
             return configured
         candidates = list(self._list_ports.comports())
@@ -88,7 +98,7 @@ class SerialTransport:
                 serial_port = await asyncio.to_thread(
                     self._serial_module.Serial,
                     port,
-                    self.config.transports.serial.baudrate,
+                    self._settings.baudrate,
                     timeout=0.2,
                     write_timeout=2,
                 )
@@ -123,7 +133,7 @@ class SerialTransport:
             try:
                 outbound.put_nowait(payload)
             except asyncio.QueueFull:
-                raise RuntimeError("serial outbound queue is full") from None
+                raise RuntimeError(f"{self.name} outbound queue is full") from None
 
         connection = ConnectionSession(self.service, send_json)
 
@@ -147,8 +157,8 @@ class SerialTransport:
                     else:
                         await connection.handle_audio(item.data)
 
-        writer_task = asyncio.create_task(writer(), name="voicebridge-serial-writer")
-        reader_task = asyncio.create_task(reader(), name="voicebridge-serial-reader")
+        writer_task = asyncio.create_task(writer(), name=f"voicebridge-{self.name}-writer")
+        reader_task = asyncio.create_task(reader(), name=f"voicebridge-{self.name}-reader")
         try:
             done, _ = await asyncio.wait(
                 {writer_task, reader_task}, return_when=asyncio.FIRST_COMPLETED
@@ -186,9 +196,9 @@ class SerialTransport:
     def status(self) -> dict[str, Any]:
         return {
             "name": self.name,
-            "enabled": self.config.transports.serial.enabled,
+            "enabled": self._settings.enabled,
             "state": self._state,
-            "port": self._resolved_port or self.config.transports.serial.port,
-            "baudrate": self.config.transports.serial.baudrate,
+            "port": self._resolved_port or self._settings.port,
+            "baudrate": self._settings.baudrate,
             "error": self._error,
         }
